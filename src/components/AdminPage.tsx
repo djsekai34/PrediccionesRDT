@@ -11,7 +11,7 @@ import { AWARDS, type Award } from '../data/awards';
 import { fetchSuggestionsFromUrl, parseNames } from '../lib/suggestions';
 import { usePlayers } from '../hooks/usePlayers';
 import { listFor, suggestionsFor, type Player } from '../lib/players';
-import { normalizeName } from '../lib/scoring';
+import { POINTS, normalizeName } from '../lib/scoring';
 import { Avatar } from './Avatar';
 import { AdminBar } from './AdminBar';
 import { NewProfileForm, ProfileBar } from './ProfileBar';
@@ -21,100 +21,141 @@ import { PlayerCombobox } from './PlayerCombobox';
 
 type Tab = 'picks' | 'awards' | 'winners' | 'suggestions' | 'seasons';
 
+const PLACE_LABEL = ['1º', '2º', '3º'];
+
 function WinnersPanel() {
-  const actualAwards = useStore((s) => s.actualAwards);
-  const setActualAward = useStore((s) => s.setActualAward);
+  const podium = useStore((s) => s.actualPodium);
+  const setActualPodium = useStore((s) => s.setActualPodium);
   const { players, loading } = usePlayers();
   const saved = useStore((s) => s.season.suggestions) ?? {};
+
+  function setPlace(award: Award, place: number, value: string) {
+    const slots = [...(podium[award.id] ?? ['', '', ''])];
+    if (value.trim() && slots.some((n, i) => i !== place && n.trim() && normalizeName(n) === normalizeName(value))) {
+      toast.error(`${value} ya está en otro puesto de este premio.`);
+      return;
+    }
+    slots[place] = value;
+    setActualPodium(award.id, slots);
+  }
 
   return (
     <section className="mx-auto max-w-2xl card p-5">
       <h2 className="section-title">Ganadores reales</h2>
       <p className="mb-4 mt-1 text-sm text-zinc-500">
-        Apunta aquí quién gana cada premio cuando se anuncie. Es común a todas las personas y puntúa al instante.
+        Apunta los tres primeros de cada premio cuando se anuncien. Es común a todas las personas y puntúa al instante:
+        1º {POINTS.awardPlaces[0]} pts, 2º {POINTS.awardPlaces[1]} y 3º {POINTS.awardPlaces[2]}.
       </p>
-      <ul className="space-y-3">
-        {AWARDS.map((award) => {
-          const value = actualAwards[award.id] ?? '';
-          const selected = players.find((p) => normalizeName(p.name) === normalizeName(value));
-          return (
-            <li key={award.id}>
-              <p className="mb-1 text-sm font-medium">{award.label}</p>
-              <div className="flex items-center gap-3">
-                {value ? (
-                  <Avatar
-                    name={value}
-                    id={selected?.id}
-                    coach={award.kind === 'coach'}
-                    size={44}
-                    className="ring-2 ring-brand-500/70"
-                  />
-                ) : (
-                  <span className="size-11 shrink-0 rounded-full border border-dashed border-zinc-700" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <PlayerCombobox
-                    id={`winner-${award.id}`}
-                    value={value}
-                    onChange={(v) => setActualAward(award.id, v)}
-                    players={listFor(players, award.kind)}
-                    kind={award.kind}
-                    suggestions={suggestionsFor(award, players, saved[award.id])}
-                    loading={loading}
-                    placeholder={award.kind === 'coach' ? 'Busca un entrenador' : undefined}
-                  />
-                </div>
-              </div>
-            </li>
-          );
-        })}
+      <ul className="space-y-5">
+        {AWARDS.map((award) => (
+          <li key={award.id}>
+            <p className="mb-2 text-sm font-medium">{award.label}</p>
+            <div className="space-y-2">
+              {PLACE_LABEL.map((label, place) => {
+                const value = podium[award.id]?.[place] ?? '';
+                const selected = players.find((p) => normalizeName(p.name) === normalizeName(value));
+                return (
+                  <div key={label} className="flex items-center gap-3">
+                    <span className="w-6 shrink-0 text-center font-display text-xl font-bold text-brand-400">{label}</span>
+                    {value ? (
+                      <Avatar
+                        name={value}
+                        id={selected?.id}
+                        coach={award.kind === 'coach'}
+                        size={40}
+                        className="ring-2 ring-brand-500/70"
+                      />
+                    ) : (
+                      <span className="size-10 shrink-0 rounded-full border border-dashed border-zinc-700" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <PlayerCombobox
+                        id={`winner-${award.id}-${place}`}
+                        value={value}
+                        onChange={(v) => setPlace(award, place, v)}
+                        players={listFor(players, award.kind)}
+                        kind={award.kind}
+                        suggestions={suggestionsFor(award, players, saved[award.id])}
+                        loading={loading}
+                        placeholder={award.kind === 'coach' ? 'Busca un entrenador' : undefined}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </li>
+        ))}
       </ul>
     </section>
   );
 }
 
-function LeaderPanel({ award, leader, players }: { award: Award; leader: string; players: Player[] }) {
-  const real = useStore((s) => s.actualAwards[award.id] ?? '');
-  const setActualAward = useStore((s) => s.setActualAward);
-  const player = players.find((p) => normalizeName(p.name) === normalizeName(leader));
-  const confirmed = normalizeName(real) === normalizeName(leader);
+function LeaderPanel({ award, top, players }: { award: Award; top: string[]; players: Player[] }) {
+  const real = useStore((s) => s.actualPodium[award.id] ?? ['', '', '']);
+  const setActualPodium = useStore((s) => s.setActualPodium);
+
+  const slots = [0, 1, 2].map((i) => top[i] ?? '');
+  const confirmed = slots.every((n, i) => normalizeName(real[i] ?? '') === normalizeName(n));
+  const hasReal = real.some((n) => n.trim());
 
   return (
     <div
       className={clsx(
-        'mt-3 flex flex-wrap items-center gap-3 rounded-xl border p-3',
+        'mt-3 rounded-xl border p-3',
         confirmed ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/60',
       )}
     >
-      <Avatar name={leader} id={player?.id} coach={award.kind === 'coach'} size={52} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{leader}</p>
-        <p className="text-xs text-zinc-500">
-          {confirmed ? 'Confirmado como premio real' : 'Va primero en la lista (provisional)'}
-        </p>
-        {!confirmed && real && <p className="text-xs text-amber-300">Ahora mismo el real guardado es {real}.</p>}
-      </div>
-      {confirmed ? (
-        <button
-          onClick={() => setActualAward(award.id, '')}
-          className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-300 transition hover:bg-red-500/10"
-        >
-          Quitar
-        </button>
-      ) : (
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-zinc-300">¿Es el premio real?</span>
-          <button
-            onClick={() => {
-              setActualAward(award.id, leader);
-              toast.success(`${leader}: premio real guardado`);
-            }}
-            className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-500"
-          >
-            Sí
-          </button>
+      <ol className="space-y-2">
+        {slots.map((name, i) =>
+          name ? (
+            <li key={i} className="flex items-center gap-3">
+              <span className="w-6 text-center font-display text-xl font-bold text-brand-400">{PLACE_LABEL[i]}</span>
+              <Avatar
+                name={name}
+                id={players.find((p) => normalizeName(p.name) === normalizeName(name))?.id}
+                coach={award.kind === 'coach'}
+                size={40}
+              />
+              <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+            </li>
+          ) : null,
+        )}
+      </ol>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3">
+        <div className="min-w-0 text-xs">
+          {confirmed ? (
+            <span className="text-emerald-300">Podio confirmado como real</span>
+          ) : (
+            <span className="text-zinc-500">Provisional: puntúa mientras no se confirme</span>
+          )}
+          {!confirmed && hasReal && (
+            <p className="text-amber-300">Real guardado ahora: {real.filter(Boolean).join(', ')}.</p>
+          )}
         </div>
-      )}
+        {confirmed ? (
+          <button
+            onClick={() => setActualPodium(award.id, ['', '', ''])}
+            className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-300 transition hover:bg-red-500/10"
+          >
+            Quitar
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-zinc-300">¿Es el podio real?</span>
+            <button
+              onClick={() => {
+                setActualPodium(award.id, slots);
+                toast.success('Podio real guardado');
+              }}
+              className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-500"
+            >
+              Sí
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -149,7 +190,7 @@ function SuggestionEditor({ award, saved, players }: { award: Award; saved: stri
         </span>
       </div>
 
-      {saved.length > 0 && <LeaderPanel award={award} leader={saved[0]} players={players} />}
+      {saved.length > 0 && <LeaderPanel award={award} top={saved.slice(0, 3)} players={players} />}
 
       <div className="mt-3 flex flex-wrap gap-2">
         <input
@@ -212,10 +253,10 @@ function SuggestionsPanel() {
 
   return (
     <section className="mx-auto max-w-2xl card p-5">
-      <h2 className="section-title">Premios en juego</h2>
+      <h2 className="section-title">Sugerencias</h2>
       <p className="mt-1 text-sm text-zinc-500">
-        La lista de favoritos de cada premio. El primero cuenta como ganador provisional y suma puntos hasta que se
-        confirme el real. La lista se actualiza a mano con estos pasos, y el ganador real también se puede apuntar en
+        La lista de favoritos de cada premio. Los tres primeros cuentan como podio provisional y suman puntos hasta
+        que se confirme el real. La lista se actualiza a mano con estos pasos, y el ganador real también se puede apuntar en
         la pestaña Ganadores reales.
       </p>
       <ol className="mb-4 mt-3 list-decimal space-y-1 pl-5 text-sm text-zinc-400">
@@ -425,7 +466,7 @@ export function AdminPage() {
     { id: 'picks', label: 'Predicciones', icon: ListOrdered },
     { id: 'awards', label: 'Premios', icon: Crown },
     { id: 'winners', label: 'Ganadores reales', icon: Medal },
-    { id: 'suggestions', label: 'Premios en juego', icon: Lightbulb },
+    { id: 'suggestions', label: 'Sugerencias', icon: Lightbulb },
     { id: 'seasons', label: 'Temporadas', icon: CalendarPlus },
   ];
 

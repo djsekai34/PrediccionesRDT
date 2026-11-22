@@ -9,9 +9,9 @@ import type { Conference, Profile, StandingRow, Standings } from '../lib/types';
 import { CONF_LABEL, TEAMS_BY_ID } from '../data/teams';
 import { AWARDS } from '../data/awards';
 import { useStandings } from '../hooks/useStandings';
-import { ProvisionalTag } from './ProvisionalTag';
+import { PodiumCell } from './PodiumCell';
 import { useStore } from '../store/useStore';
-import { MAX_PER_CONFERENCE, POINTS, compareRanking, hasStarted, scoreAwards, scoreConference, scoreProfile } from '../lib/scoring';
+import { MAX_PER_CONFERENCE, POINTS, compareRanking, type Podium, hasStarted, scoreAwards, scoreConference, scoreProfile } from '../lib/scoring';
 import { TeamLogo } from './TeamLogo';
 
 const CONFS: Conference[] = ['east', 'west'];
@@ -119,14 +119,14 @@ const PODIUM = [
 function Leaderboard({
   people,
   standings,
-  actualAwards,
+  awardsPodium,
 }: {
   people: Profile[];
   standings: Standings;
-  actualAwards: Record<string, string>;
+  awardsPodium: Podium;
 }) {
   const rows = people
-    .map((p) => ({ p, t: scoreProfile(p, standings, actualAwards) }))
+    .map((p) => ({ p, t: scoreProfile(p, standings, awardsPodium) }))
     .sort((a, b) => compareRanking({ name: a.p.name, t: a.t }, { name: b.p.name, t: b.t }));
 
   const maxTotal = MAX_PER_CONFERENCE * 2 + AWARDS.length * POINTS.award;
@@ -324,14 +324,14 @@ function ConferenceGrid({
 function AwardsGrid({
   people,
   showReal,
-  actualAwards,
+  podium,
 }: {
   people: Profile[];
   showReal: boolean;
-  actualAwards: Record<string, string>;
+  podium: Podium;
 }) {
-  const provisional = useStore((s) => s.provisionalAwards);
-  const scoresByPerson = people.map((p) => scoreAwards(p, actualAwards));
+  const provisional = useStore((s) => s.provisionalPodium);
+  const scoresByPerson = people.map((p) => scoreAwards(p, podium));
 
   return (
     <section className="card min-w-0 p-4 sm:p-5">
@@ -356,22 +356,26 @@ function AwardsGrid({
                 {people.map((p, pi) => {
                   const s = scoresByPerson[pi][ai];
                   return (
-                    <td
-                      key={p.id}
-                      className={clsx(
-                        'rounded-md px-2 py-1.5',
-                        !s.pick && 'text-zinc-700',
-                        showReal && s.decided && (s.hit ? 'bg-emerald-500/20 text-emerald-200' : 'text-zinc-500'),
-                      )}
-                    >
-                      {s.pick || '·'}
+                    <td key={p.id} className="px-2 py-1.5">
+                      <span
+                        className={clsx(
+                          'inline-block rounded-md px-2 py-1',
+                          !s.pick && 'text-zinc-700',
+                          showReal && s.place === 1 && 'bg-emerald-500/20 text-emerald-200',
+                          showReal && s.place === 2 && 'bg-lime-500/15 text-lime-200',
+                          showReal && s.place === 3 && 'bg-amber-500/15 text-amber-200',
+                          showReal && !s.place && s.decided && 'text-zinc-500',
+                        )}
+                      >
+                        {s.pick || '·'}
+                        {showReal && s.place && <b className="ml-1.5 tabular-nums">+{s.points}</b>}
+                      </span>
                     </td>
                   );
                 })}
                 {showReal && (
                   <td className="border-l border-zinc-800 px-2 py-1.5">
-                    {actualAwards[award.id] || <span className="text-zinc-600">Pendiente</span>}
-                    {provisional[award.id] && <ProvisionalTag />}
+                    <PodiumCell slots={podium[award.id] ?? []} provisional={provisional[award.id] ?? []} compact />
                   </td>
                 )}
               </tr>
@@ -385,7 +389,7 @@ function AwardsGrid({
 
 export function Overview() {
   const profiles = useStore((s) => s.profiles);
-  const actualAwards = useStore((s) => s.scoringAwards);
+  const podium = useStore((s) => s.scoringPodium);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [showReal, setShowReal] = useState(true);
   const { data, isLoading, isError } = useStandings();
@@ -441,7 +445,7 @@ export function Overview() {
       ) : (
         <>
           {standings && started && (
-            <Leaderboard people={people} standings={standings} actualAwards={actualAwards} />
+            <Leaderboard people={people} standings={standings} awardsPodium={podium} />
           )}
           <div className="grid gap-5 xl:grid-cols-2">
             {CONFS.map((conf) => (
@@ -454,7 +458,7 @@ export function Overview() {
               />
             ))}
           </div>
-          <AwardsGrid people={people} showReal={showReal} actualAwards={actualAwards} />
+          <AwardsGrid people={people} showReal={showReal} podium={podium} />
         </>
       )}
     </div>

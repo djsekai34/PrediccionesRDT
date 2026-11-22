@@ -5,7 +5,8 @@ export const POINTS = {
   exact: 3, // posición exacta
   oneOff: 2, // a 1 puesto
   twoOff: 1, // a 2 puestos
-  award: 5, // premio acertado
+  award: 5, // premio: primer puesto
+  awardPlaces: [5, 3, 1], // premio: 1º, 2º y 3º
 } as const;
 
 export const MAX_PER_CONFERENCE = 10 * POINTS.exact;
@@ -59,26 +60,40 @@ export const normalizeName = (value: string): string =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+/** Podio real de cada premio: [1º, 2º, 3º], con '' en los puestos sin decidir. */
+export type Podium = Record<string, string[]>;
+
 export interface AwardScore {
   awardId: string;
   pick: string;
-  winner: string;
+  podium: string[];
+  /** Puesto en el que ha quedado la elección (1, 2 o 3), o null. */
+  place: 1 | 2 | 3 | null;
+  points: number;
   decided: boolean;
-  hit: boolean;
 }
 
-export function scoreAwards(profile: Profile, actualAwards: Record<string, string>): AwardScore[] {
+export function scoreAwards(profile: Profile, podium: Podium): AwardScore[] {
   return AWARDS.map((award) => {
     const pick = profile.awards[award.id] ?? '';
-    const winner = actualAwards[award.id] ?? '';
-    const decided = winner.trim() !== '';
-    const hit = decided && pick.trim() !== '' && normalizeName(pick) === normalizeName(winner);
-    return { awardId: award.id, pick, winner, decided, hit };
+    const slots = podium[award.id] ?? [];
+    const idx = pick.trim()
+      ? slots.slice(0, 3).findIndex((n) => n.trim() !== '' && normalizeName(n) === normalizeName(pick))
+      : -1;
+    const place = idx >= 0 ? ((idx + 1) as 1 | 2 | 3) : null;
+    const full = slots.length >= 3 && slots.slice(0, 3).every((n) => n.trim() !== '');
+    return {
+      awardId: award.id,
+      pick,
+      podium: slots,
+      place,
+      points: idx >= 0 ? POINTS.awardPlaces[idx] : 0,
+      decided: place !== null || full,
+    };
   });
 }
 
-export const awardsTotal = (scores: AwardScore[]): number =>
-  scores.filter((s) => s.hit).length * POINTS.award;
+export const awardsTotal = (scores: AwardScore[]): number => scores.reduce((sum, s) => sum + s.points, 0);
 
 export interface ProfileTotals {
   east: ConferenceScore;
@@ -90,13 +105,13 @@ export interface ProfileTotals {
 export function scoreProfile(
   profile: Profile,
   standings: Standings,
-  actualAwards: Record<string, string>,
+  podium: Podium,
 ): ProfileTotals {
   const started = hasStarted(standings);
   const empty: ConferenceScore = { rows: [], total: 0, exact: 0, oneOff: 0, twoOff: 0 };
   const east = started ? scoreConference(profile.picks.east, standings.east) : empty;
   const west = started ? scoreConference(profile.picks.west, standings.west) : empty;
-  const awards = awardsTotal(scoreAwards(profile, actualAwards));
+  const awards = awardsTotal(scoreAwards(profile, podium));
   return { east, west, awards, total: east.total + west.total + awards };
 }
 

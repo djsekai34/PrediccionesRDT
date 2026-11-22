@@ -42,6 +42,8 @@ export interface Season {
   createdAt: number;
   archived: boolean;
   actualAwards: Record<string, string>;
+  /** Segundo y tercer puesto reales de cada premio: [2º, 3º]. El 1º está en `actualAwards`. */
+  runnersUp?: Record<string, string[]>;
   /** Chips de sugerencia por premio, guardados por el admin. Vacío = automáticos o fijos. */
   suggestions?: Record<string, string[]>;
   /** Clasificación final congelada al archivar (la "captura"). */

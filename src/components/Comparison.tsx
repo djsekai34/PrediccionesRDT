@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import type { Conference, Profile, StandingRow } from '../lib/types';
 import { CONF_LABEL, TEAMS_BY_ID } from '../data/teams';
 import { useStandings } from '../hooks/useStandings';
-import { ProvisionalTag } from './ProvisionalTag';
+import { PodiumCell } from './PodiumCell';
 import { useStore } from '../store/useStore';
 import {
   MAX_PER_CONFERENCE,
@@ -168,17 +168,18 @@ function ConferenceCompare({
 }
 
 function AwardsCompare({ profile }: { profile: Profile }) {
-  const actualAwards = useStore((s) => s.scoringAwards);
-  const provisional = useStore((s) => s.provisionalAwards);
-  const scores = scoreAwards(profile, actualAwards);
+  const podium = useStore((s) => s.scoringPodium);
+  const provisional = useStore((s) => s.provisionalPodium);
+  const scores = scoreAwards(profile, podium);
 
   return (
     <section className="card p-4 sm:p-5">
       <header className="mb-4">
         <h3 className="section-title">Premios</h3>
         <p className="text-sm text-zinc-500">
-          No hay API gratuita fiable de premios: el admin apunta aquí el ganador real cuando se anuncie ({POINTS.award} pts
-          por acierto).
+          Tu elección puntúa según el puesto en que quede entre los tres primeros del premio: {POINTS.awardPlaces[0]} pts si es
+          1ª, {POINTS.awardPlaces[1]} si es 2ª y {POINTS.awardPlaces[2]} si es 3ª. Hasta que se anuncien, el podio es
+          provisional.
         </p>
       </header>
       <div className="overflow-x-auto">
@@ -187,7 +188,7 @@ function AwardsCompare({ profile }: { profile: Profile }) {
             <tr className="text-xs uppercase tracking-wider text-zinc-500">
               <th className="pb-2 font-semibold">Premio</th>
               <th className="pb-2 font-semibold">Tu elección</th>
-              <th className="pb-2 font-semibold">Ganador real</th>
+              <th className="pb-2 font-semibold">Podio real</th>
               <th className="pb-2 text-right font-semibold">Pts</th>
             </tr>
           </thead>
@@ -199,16 +200,19 @@ function AwardsCompare({ profile }: { profile: Profile }) {
                   <td className="py-2 pr-3 font-medium">{award.label}</td>
                   <td className={clsx('py-2 pr-3', s.pick ? '' : 'text-zinc-600')}>{s.pick || 'Sin elegir'}</td>
                   <td className="py-2 pr-3">
-                    {actualAwards[award.id] || <span className="text-zinc-600">Pendiente</span>}
-                    {provisional[award.id] && <ProvisionalTag />}
+                    <PodiumCell
+                      slots={podium[award.id] ?? []}
+                      provisional={provisional[award.id] ?? []}
+                      pick={s.pick}
+                    />
                   </td>
                   <td
                     className={clsx(
                       'py-2 text-right font-display text-xl font-bold',
-                      s.hit ? 'text-emerald-400' : 'text-zinc-600',
+                      s.place ? 'text-emerald-400' : 'text-zinc-600',
                     )}
                   >
-                    {s.decided ? (s.hit ? `+${POINTS.award}` : '0') : '—'}
+                    {s.place ? `+${s.points}` : s.decided ? '0' : '—'}
                   </td>
                 </tr>
               );
@@ -222,7 +226,7 @@ function AwardsCompare({ profile }: { profile: Profile }) {
 
 export function Comparison({ profile }: { profile: Profile }) {
   const { data, isLoading, isError, refetch, isFetching, frozen } = useStandings();
-  const actualAwards = useStore((s) => s.scoringAwards);
+  const podium = useStore((s) => s.scoringPodium);
 
   if (isLoading) {
     return (
@@ -250,7 +254,7 @@ export function Comparison({ profile }: { profile: Profile }) {
   }
 
   const started = hasStarted(data.standings);
-  const totals = scoreProfile(profile, data.standings, actualAwards);
+  const totals = scoreProfile(profile, data.standings, podium);
 
   return (
     <div className="space-y-5">

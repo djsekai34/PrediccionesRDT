@@ -18,6 +18,7 @@ import {
 } from 'firebase/auth';
 import { toast } from 'sonner';
 import { AWARDS } from '../data/awards';
+import { normalizeName } from '../lib/scoring';
 import type { Conference, Profile, Season, Standings } from '../lib/types';
 import { auth, db, isAdminEmail } from '../lib/firebase';
 
@@ -33,8 +34,11 @@ interface Store {
   profiles: Profile[];
   actualAwards: Record<string, string>;
   /** Ganadores que puntúan: los reales y, si falta alguno, el primero de la lista de sugerencias (provisional). */
-  scoringAwards: Record<string, string>;
-  provisionalAwards: Record<string, boolean>;
+  /** Podio real de cada premio [1º, 2º, 3º]. */
+  actualPodium: Record<string, string[]>;
+  /** Podio que puntúa: el real y, en los puestos sin decidir, los de la lista de favoritos. */
+  scoringPodium: Record<string, string[]>;
+  provisionalPodium: Record<string, boolean[]>;
   status: Status;
   error: string;
 
@@ -62,6 +66,8 @@ interface Store {
   setAward: (awardId: string, value: string) => void;
 
   setActualAward: (awardId: string, value: string) => void;
+  /** Guarda el podio real [1º, 2º, 3º] de un premio. */
+  setActualPodium: (awardId: string, slots: string[]) => void;
   setSuggestions: (awardId: string, names: string[]) => void;
 }
 
@@ -87,6 +93,7 @@ function toSeason(id: string, d: DocumentData): Season {
     createdAt: Number(d.createdAt ?? 0),
     archived: Boolean(d.archived),
     actualAwards: d.actualAwards ?? {},
+    runnersUp: d.runnersUp ?? {},
     suggestions: d.suggestions ?? {},
     standings: d.standings,
     snapshotAt: d.snapshotAt,
@@ -102,7 +109,7 @@ interface Raw {
 }
 
 // Calcula lo que ve la app: la temporada elegida (por defecto la vigente), sus personas y sus premios reales.
-function derive(r: Raw): Pick<Store, 'season' | 'profiles' | 'actualAwards' | 'scoringAwards' | 'provisionalAwards' | 'activeId'> {
+function derive(r: Raw): Pick<Store, 'season' | 'profiles' | 'actualAwards' | 'actualPodium' | 'scoringPodium' | 'provisionalPodium' | 'activeId'> {
   const list = r.seasons.length ? r.seasons : [DEFAULT_SEASON];
   const current = [...list].reverse().find((x) => !x.archived) ?? list[list.length - 1];
   const season = list.find((x) => x.id === r.seasonId) ?? current;
@@ -113,20 +120,34 @@ function derive(r: Raw): Pick<Store, 'season' | 'profiles' | 'actualAwards' | 's
   const actualAwards = { ...(season.id === first.id ? r.legacyAwards : {}), ...season.actualAwards };
   const activeId = profiles.some((p) => p.id === r.activeId) ? r.activeId : (profiles[0]?.id ?? null);
 
-  // Mientras no haya ganador real, el primero de la lista de sugerencias cuenta como ganador provisional.
-  // En temporadas archivadas no se aplica: lo que no se apuntó se queda sin decidir.
-  const scoringAwards = { ...actualAwards };
-  const provisionalAwards: Record<string, boolean> = {};
-  if (!season.archived) {
-    for (const award of AWARDS) {
-      const leader = season.suggestions?.[award.id]?.[0];
-      if (!(actualAwards[award.id] ?? '').trim() && leader) {
-        scoringAwards[award.id] = leader;
-        provisionalAwards[award.id] = true;
+  // Podio real [1º, 2º, 3º] de cada premio.
+  const actualPodium: Record<string, string[]> = {};
+  const scoringPodium: Record<string, string[]> = {};
+  const provisionalPodium: Record<string, boolean[]> = {};
+  for (const award of AWARDS) {
+    const real = [actualAwards[award.id] ?? '', ...(season.runnersUp?.[award.id] ?? [])];
+    while (real.length < 3) real.push('');
+    actualPodium[award.id] = real.slice(0, 3);
+
+    // Los puestos sin decidir se rellenan con la lista de favoritos (sin repetir a los ya confirmados).
+    // En temporadas archivadas no se aplica: lo que no se apuntó se queda sin decidir.
+    const slots = [...actualPodium[award.id]];
+    const prov = [false, false, false];
+    if (!season.archived) {
+      const used = new Set(slots.filter((n) => n.trim()).map(normalizeName));
+      const pool = (season.suggestions?.[award.id] ?? []).filter((n) => !used.has(normalizeName(n)));
+      let k = 0;
+      for (let i = 0; i < 3; i++) {
+        if (!slots[i].trim() && pool[k]) {
+          slots[i] = pool[k++];
+          prov[i] = true;
+        }
       }
     }
+    scoringPodium[award.id] = slots;
+    provisionalPodium[award.id] = prov;
   }
-  return { season, profiles, actualAwards, scoringAwards, provisionalAwards, activeId };
+  return { season, profiles, actualAwards, actualPodium, scoringPodium, provisionalPodium, activeId };
 }
 
 function toProfile(id: string, d: DocumentData): Profile {
@@ -361,6 +382,18 @@ export const useStore = create<Store>()(
         setActualAward: (awardId, value) => {
           if (!get().isAdmin) return;
           write(setDoc(seasonDoc(get().season.id), { actualAwards: { [awardId]: value } }, { merge: true }));
+        },
+
+        setActualPodium: (awardId, slots) => {
+          if (!get().isAdmin) return;
+          const [first = '', second = '', third = ''] = slots;
+          write(
+            setDoc(
+              seasonDoc(get().season.id),
+              { actualAwards: { [awardId]: first }, runnersUp: { [awardId]: [second, third] } },
+              { merge: true },
+            ),
+          );
         },
 
         setSuggestions: (awardId, names) => {
