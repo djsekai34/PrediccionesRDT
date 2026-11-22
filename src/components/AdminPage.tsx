@@ -253,7 +253,7 @@ function SuggestionsPanel() {
 
   return (
     <section className="mx-auto max-w-2xl card p-5">
-      <h2 className="section-title">Sugerencias</h2>
+      <h2 className="section-title">Posibles ganadores</h2>
       <p className="mt-1 text-sm text-zinc-500">
         La lista de favoritos de cada premio. Los tres primeros cuentan como podio provisional y suman puntos hasta
         que se confirme el real. La lista se actualiza a mano con estos pasos, y el ganador real también se puede apuntar en
@@ -466,7 +466,7 @@ export function AdminPage() {
     { id: 'picks', label: 'Predicciones', icon: ListOrdered },
     { id: 'awards', label: 'Premios', icon: Crown },
     { id: 'winners', label: 'Ganadores reales', icon: Medal },
-    { id: 'suggestions', label: 'Sugerencias', icon: Lightbulb },
+    { id: 'suggestions', label: 'Posibles ganadores', icon: Lightbulb },
     { id: 'seasons', label: 'Temporadas', icon: CalendarPlus },
   ];
 
