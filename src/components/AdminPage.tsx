@@ -168,6 +168,19 @@ function SuggestionEditor({ award, saved, players }: { award: Award; saved: stri
 
   const names = parseNames(text);
   const dirty = names.join('\n') !== saved.join('\n');
+  const top = [0, 1, 2].map((i) => names[i] ?? '');
+
+  function setTop(place: number, value: string) {
+    const slots = [...top];
+    slots[place] = value.trim();
+    const filled = slots.filter(Boolean);
+    if (new Set(filled.map(normalizeName)).size !== filled.length) {
+      toast.error(`${value} ya está en otro puesto de este premio.`);
+      return;
+    }
+    const rest = names.slice(3).filter((n) => !filled.some((f) => normalizeName(f) === normalizeName(n)));
+    setText([...filled, ...rest].join('\n'));
+  }
 
   async function read() {
     setBusy(true);
@@ -191,6 +204,28 @@ function SuggestionEditor({ award, saved, players }: { award: Award; saved: stri
       </div>
 
       {saved.length > 0 && <LeaderPanel award={award} top={saved.slice(0, 3)} players={players} />}
+
+      <div className="mt-3 rounded-xl border border-zinc-800 p-3">
+        <p className="mb-2 text-xs text-zinc-500">¿Tienes el top 3 en una imagen? Elígelo a mano y pulsa Guardar.</p>
+        <div className="space-y-2">
+          {PLACE_LABEL.map((label, place) => (
+            <div key={label} className="flex items-center gap-3">
+              <span className="w-6 shrink-0 text-center font-display text-xl font-bold text-brand-400">{label}</span>
+              <div className="min-w-0 flex-1">
+                <PlayerCombobox
+                  id={`top-${award.id}-${place}`}
+                  value={top[place]}
+                  onChange={(v) => setTop(place, v)}
+                  players={listFor(players, award.kind)}
+                  kind={award.kind}
+                  suggestions={suggestionsFor(award, players, saved)}
+                  placeholder={award.kind === 'coach' ? 'Busca un entrenador' : undefined}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
         <input

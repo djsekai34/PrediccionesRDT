@@ -106,7 +106,7 @@ export function ScoringRules() {
         </h4>
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-400">
           <li>
-            El premio se decide al final de la temporada. Mientras tanto van saliento los favoritos y esos
+            El premio se decide al final de la temporada. Mientras tanto, el admin va apuntando los favoritos y esos
             nombres cuentan como podio <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300">provisional</span>.
           </li>
           <li>Los puntos de premios ya se suman con ese podio provisional, así que pueden subir o bajar hasta que se anuncie el real.</li>
@@ -152,7 +152,6 @@ export function ScoringRules() {
         <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-zinc-500">
           <li>La clasificación se actualiza sola: los puntos cambian según avanza la temporada.</li>
           <li>Hasta que no haya partidos jugados, las conferencias no puntúan.</li>
-          <li>Hasta que no se anuncien los premios o se pongan a los posibles ganadores, no puntúan.</li>
         </ul>
       </section>
     </div>
